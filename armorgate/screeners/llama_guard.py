@@ -59,8 +59,12 @@ class LlamaGuardScreener(Screener):
         model: str = "llama-guard-3-1b",
         timeout_s: float = 5.0,
         client: httpx.AsyncClient | None = None,
+        cache_prompt: bool = True,
     ) -> None:
         super().__init__(timeout_s)
+        # llama-server's prompt cache reuses the guard's policy header (good in production).
+        # Benchmarks that screen the same text repeatedly turn it off to avoid flattering latency.
+        self.cache_prompt = cache_prompt
         self.base_url = base_url.rstrip("/")
         self.model = model
         self._client = client or httpx.AsyncClient(timeout=timeout_s)
@@ -77,7 +81,8 @@ class LlamaGuardScreener(Screener):
             ]
         resp = await self._client.post(
             f"{self.base_url}/v1/chat/completions",
-            json={"model": self.model, "messages": messages, "temperature": 0, "max_tokens": 20},
+            json={"model": self.model, "messages": messages, "temperature": 0, "max_tokens": 20,
+                  "cache_prompt": self.cache_prompt},
         )
         if resp.status_code != 200:
             return Verdict(screener=self.name, stage=stage, error=f"HTTP {resp.status_code}: {resp.text[:200]}")
