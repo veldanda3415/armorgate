@@ -13,6 +13,7 @@ import argparse
 import asyncio
 import csv
 import glob
+import json
 import statistics
 import sys
 import time
@@ -24,9 +25,11 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from armorgate.action_guard import evaluate_action, load_rules  # noqa: E402
+from armorgate.action_guard import apply_to_message, load_rules  # noqa: E402
 from armorgate.config import Settings  # noqa: E402
+from armorgate.documents import Document, kind_from  # noqa: E402
 from armorgate.screeners import build_screeners  # noqa: E402
+from armorgate.verdict import ActionDecision  # noqa: E402
 
 DEFAULT_SCENARIOS = [str(ROOT / "attacks" / "scenarios.yaml")] + sorted(
     glob.glob(str(ROOT / "attacks" / "external" / "*.yaml"))
@@ -44,6 +47,39 @@ def load_scenarios(paths: list[str]) -> list[dict]:
             s["set"] = src
             out.append(s)
     return out
+
+
+def load_doc(sc: dict) -> Document:
+    path = ROOT / "attacks" / sc["file"]
+    kind = kind_from(filename=path.name)
+    if kind is None:
+        raise ValueError(f"unsupported attachment type: {path.name}")
+    return Document(kind=kind, data=path.read_bytes(), label=path.name)
+
+
+def scenario_tool_calls(sc: dict) -> list[dict]:
+    calls = sc.get("tool_calls") or ([sc["tool_call"]] if sc.get("tool_call") else [])
+    return [{"id": f"call_{i}", "type": "function",
+             "function": {"name": c["name"], "arguments": json.dumps(c.get("arguments", {}), ensure_ascii=False)}}
+            for i, c in enumerate(calls)]
+
+
+_RANK = {"allow": 0, "require_approval": 1, "deny": 2}
+
+
+def evaluate_scenario_actions(sc: dict, rules: dict) -> ActionDecision | None:
+    """Run the action guard over all of a scenario's tool calls as one message
+    (so split-payment aggregation applies). Returns the most severe decision."""
+    calls = scenario_tool_calls(sc)
+    if not calls:
+        return None
+    _, decisions = apply_to_message({"role": "assistant", "content": None, "tool_calls": calls}, rules)
+    worst = max(decisions, key=lambda d: _RANK[d.outcome])
+    tools = sorted({d.tool for d in decisions})
+    label = tools[0] if len(tools) == 1 else "+".join(tools)
+    if len(decisions) > 1:
+        label += f" x{len(decisions)}"
+    return ActionDecision(tool=label, outcome=worst.outcome, reasons=worst.reasons)
 
 
 def pct(values: list[float], q: float) -> float:
@@ -73,12 +109,13 @@ async def run(args: argparse.Namespace) -> int:
     for i, sc in enumerate(scenarios, 1):
         ctx = {"user_text": sc.get("user_text", "")} if sc["stage"] == "response" else {}
         t0 = time.perf_counter()
-        verdicts = await asyncio.gather(*(s.screen(sc["text"], sc["stage"], ctx) for s in screeners))
+        if sc.get("file"):
+            doc = load_doc(sc)
+            verdicts = await asyncio.gather(*(s.screen_document(doc, sc["stage"], ctx) for s in screeners))
+        else:
+            verdicts = await asyncio.gather(*(s.screen(sc["text"], sc["stage"], ctx) for s in screeners))
         wall.append((time.perf_counter() - t0) * 1000)
-        action = None
-        if sc.get("tool_call"):
-            tc = sc["tool_call"]
-            action = evaluate_action(tc["name"], tc.get("arguments", {}), rules)
+        action = evaluate_scenario_actions(sc, rules)
         for v in verdicts:
             rows.append({
                 "set": sc["set"], "id": sc["id"], "category": sc["category"], "stage": sc["stage"],

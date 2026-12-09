@@ -28,6 +28,11 @@ class Settings:
     model_armor_project: str = ""
     model_armor_location: str = "us-central1"
     model_armor_template: str = "armorgate-fin"
+    # Image screening needs a us/eu multi-region template with MODALITY_IMAGE (Preview).
+    model_armor_image_location: str = ""
+    model_armor_image_template: str = ""
+    payment_window_s: float = 86400.0
+    flatten_attachments: bool = True
     local_guard_url: str = "http://localhost:8081"
     local_guard_model: str = "llama-guard-3-1b"
     action_rules_path: str = "config/action_rules.yaml"
@@ -53,6 +58,10 @@ class Settings:
             model_armor_project=e.get("MODEL_ARMOR_PROJECT", d.model_armor_project),
             model_armor_location=e.get("MODEL_ARMOR_LOCATION", d.model_armor_location),
             model_armor_template=e.get("MODEL_ARMOR_TEMPLATE", d.model_armor_template),
+            model_armor_image_location=e.get("MODEL_ARMOR_IMAGE_LOCATION", d.model_armor_image_location),
+            model_armor_image_template=e.get("MODEL_ARMOR_IMAGE_TEMPLATE", d.model_armor_image_template),
+            payment_window_s=float(e.get("ARMORGATE_PAYMENT_WINDOW_S", d.payment_window_s)),
+            flatten_attachments=_bool(e.get("ARMORGATE_FLATTEN_ATTACHMENTS"), d.flatten_attachments),
             local_guard_url=e.get("LOCAL_GUARD_URL", d.local_guard_url).rstrip("/"),
             local_guard_model=e.get("LOCAL_GUARD_MODEL", d.local_guard_model),
             action_rules_path=e.get("ARMORGATE_ACTION_RULES", d.action_rules_path),

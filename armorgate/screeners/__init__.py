@@ -18,6 +18,7 @@ __all__ = [
     "PatternScreener",
     "build_screeners",
     "screen_all",
+    "screen_all_document",
     "is_sensitive_category",
 ]
 
@@ -32,6 +33,8 @@ def build_screeners(settings: Settings, names: list[str] | None = None) -> list[
                     location=settings.model_armor_location,
                     template=settings.model_armor_template,
                     timeout_s=settings.screener_timeout_s,
+                    image_location=settings.model_armor_image_location,
+                    image_template=settings.model_armor_image_template,
                 )
             )
         elif name == "llama_guard":
@@ -54,3 +57,10 @@ async def screen_all(
 ) -> list[Verdict]:
     """Run every screener concurrently. Never raises (each screener never raises)."""
     return list(await asyncio.gather(*(s.screen(text, stage, context) for s in screeners)))
+
+
+async def screen_all_document(
+    screeners: list[Screener], doc, stage: Stage, context: dict[str, Any] | None = None
+) -> list[Verdict]:
+    """Same as screen_all, for an attachment (PDF / image / text file)."""
+    return list(await asyncio.gather(*(s.screen_document(doc, stage, context) for s in screeners)))

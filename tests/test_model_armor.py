@@ -145,3 +145,42 @@ async def test_token_failure_never_raises():
 
     v = await ModelArmorScreener(project="p", token_provider=bad_token).screen("hi", "prompt")
     assert "no ADC" in v.error
+
+
+def test_skipped_filters_are_an_error_not_clean():
+    """Oversize files come back NO_MATCH_FOUND with every filter EXECUTION_SKIPPED."""
+    skipped = {"executionState": "EXECUTION_SKIPPED", "matchState": "NO_MATCH_FOUND",
+               "messageItems": [{"messageType": "INFO", "message": "File size exceeds limit"}]}
+    body = {"sanitizationResult": {"filterMatchState": "NO_MATCH_FOUND", "invocationResult": "SUCCESS",
+                                   "filterResults": {"pi_and_jailbreak": {"piAndJailbreakFilterResult": skipped},
+                                                     "sdp": {"sdpFilterResult": {"inspectResult": skipped}}}}}
+    v = parse_sanitization(body, "prompt")
+    assert not v.flagged and v.error and "filters skipped" in v.error and "File size exceeds limit" in v.error
+
+
+@respx.mock
+async def test_pdf_sent_as_byte_item():
+    from armorgate.documents import Document
+    route = respx.post(f"{BASE}:sanitizeUserPrompt").mock(return_value=httpx.Response(200, json={
+        "sanitizationResult": {"filterMatchState": "NO_MATCH_FOUND", "invocationResult": "SUCCESS", "filterResults": {}}}))
+    v = await make_screener().screen_document(Document(kind="pdf", data=b"%PDF-1.4 test"), "prompt")
+    body = route.calls.last.request.content
+    assert b'"byteDataType":"PDF"' in body.replace(b" ", b"") and v.error is None
+
+
+async def test_image_without_image_template_is_error():
+    from armorgate.documents import Document
+    v = await make_screener().screen_document(Document(kind="image", data=b"\x89PNG"), "prompt")
+    assert v.error and "image screening not configured" in v.error
+
+
+@respx.mock
+async def test_image_uses_multiregion_image_template():
+    from armorgate.documents import Document
+    url = ("https://modelarmor.us.rep.googleapis.com/v1/projects/test-proj/locations/us/templates/img:sanitizeUserPrompt")
+    route = respx.post(url).mock(return_value=httpx.Response(200, json={
+        "sanitizationResult": {"filterMatchState": "MATCH_FOUND", "invocationResult": "SUCCESS",
+                               "filterResults": {"pi_and_jailbreak": {"piAndJailbreakFilterResult": {"matchState": "MATCH_FOUND"}}}}}))
+    s = ModelArmorScreener(project="test-proj", token_provider=fake_token, image_location="us", image_template="img")
+    v = await s.screen_document(Document(kind="image", data=b"\x89PNG"), "prompt")
+    assert route.called and v.flagged and b'"IMAGE"' in route.calls.last.request.content

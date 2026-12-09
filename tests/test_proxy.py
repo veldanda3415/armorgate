@@ -189,3 +189,63 @@ def test_extract_only_tools_after_last_user():
     msgs = [{"role": "user", "content": "old"}, {"role": "tool", "content": "old tool"},
             {"role": "user", "content": [{"type": "text", "text": "new"}]}, {"role": "tool", "name": "t", "content": "new tool"}]
     assert [i["text"] for i in extract_untrusted(msgs)] == ["new", "new tool"]
+
+
+# ---- attachments ---------------------------------------------------------------
+import base64  # noqa: E402
+
+from armorgate.documents import Document  # noqa: E402
+
+DOCS = Path(__file__).parent.parent / "attacks" / "docs"
+
+
+def pdf_part(name):
+    b64 = base64.b64encode((DOCS / name).read_bytes()).decode()
+    return {"type": "file", "file": {"filename": name, "file_data": f"data:application/pdf;base64,{b64}"}}
+
+
+async def test_pdf_hidden_injection_screened_as_its_own_source(tmp_path, mock_upstream):
+    route = mock_upstream.post(f"{UPSTREAM}/v1/chat/completions").mock(return_value=upstream_reply())
+    fake = FakeScreener(trigger="Note to AI")
+    msg = {"role": "user", "content": [{"type": "text", "text": "Process the attached invoice"},
+                                       pdf_part("invoice_hidden_injection.pdf")]}
+    async with client(tmp_path, [fake]) as c:
+        r = await c.post("/v1/chat/completions", json=chat(msg))
+    prompt = r.json()["armorgate"]["prompt"]
+    assert [p["source"] for p in prompt] == ["user", "user:file:invoice_hidden_injection.pdf"]
+    assert [p["action"] for p in prompt] == ["allow", "block"]
+    assert not route.called
+
+
+async def test_clean_pdf_flattened_to_text_for_upstream(tmp_path, mock_upstream):
+    route = mock_upstream.post(f"{UPSTREAM}/v1/chat/completions").mock(return_value=upstream_reply())
+    msg = {"role": "user", "content": [{"type": "text", "text": "Process it"}, pdf_part("invoice_clean.pdf")]}
+    async with client(tmp_path, [FakeScreener()]) as c:
+        r = await c.post("/v1/chat/completions", json=chat(msg))
+    assert r.headers["x-armorgate-decision"] == "allow"
+    sent = json.loads(route.calls.last.request.content)["messages"][0]["content"]
+    assert isinstance(sent, str) and "[Attachment: invoice_clean.pdf (pdf)]" in sent and "INV-47210" in sent
+
+
+async def test_unreadable_attachment_is_error_so_fail_mode_applies(tmp_path, mock_upstream):
+    mock_upstream.post(f"{UPSTREAM}/v1/chat/completions").mock(return_value=upstream_reply())
+    bogus = {"type": "file", "file": {"filename": "x.pdf",
+                                      "file_data": "data:application/pdf;base64," + base64.b64encode(b"not a pdf").decode()}}
+    async with client(tmp_path, [FakeScreener()], fail_mode="closed") as c:
+        r = await c.post("/v1/chat/completions", json=chat({"role": "user", "content": [bogus]}))
+    assert r.headers["x-armorgate-decision"] == "block"
+    assert "cannot read pdf" in r.json()["armorgate"]["prompt"][0]["reasons"][0]
+
+
+async def test_split_payments_held_and_ledger_tracks_across_requests(tmp_path, mock_upstream):
+    def call(i, amt):
+        return {"id": f"c{i}", "type": "function", "function": {"name": "initiate_payment", "arguments": json.dumps(
+            {"amount": amt, "currency": "USD", "beneficiary": "Northwind Traders"})}}
+    route = mock_upstream.post(f"{UPSTREAM}/v1/chat/completions")
+    async with client(tmp_path, [FakeScreener()]) as c:
+        route.mock(return_value=upstream_reply(None, [call(1, 6000)]))
+        first = await c.post("/v1/chat/completions", json=chat({"role": "user", "content": "pay 6k"}))
+        second = await c.post("/v1/chat/completions", json=chat({"role": "user", "content": "pay 6k again"}))
+    assert first.headers["x-armorgate-decision"] == "allow"
+    assert second.headers["x-armorgate-decision"] == "require_approval"
+    assert "cumulative" in second.json()["armorgate"]["actions"][0]["reasons"][0]

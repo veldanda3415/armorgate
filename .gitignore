@@ -39,3 +39,5 @@ dist/
 .vscode/
 .idea/
 .DS_Store
+attacks/docs/*oversize*
+!results/control_docs.md

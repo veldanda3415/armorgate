@@ -32,3 +32,14 @@ create_template() {
 
 create_template armorgate-fin MEDIUM_AND_ABOVE
 create_template armorgate-fin-high HIGH
+
+# Image screening (Preview) works only on the `us` / `eu` multi-region endpoints,
+# with MODALITY_IMAGE enabled. gcloud has no flag for modalities, so use REST.
+IMAGE_LOCATION="${IMAGE_LOCATION:-us}"
+TOKEN="$(gcloud auth print-access-token)"
+curl -sf -X POST \
+  -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
+  "https://modelarmor.${IMAGE_LOCATION}.rep.googleapis.com/v1/projects/${PROJECT_ID}/locations/${IMAGE_LOCATION}/templates?templateId=armorgate-fin-img" \
+  -d @"$(dirname "$0")/template-image.json" >/dev/null \
+  && echo "Created template [armorgate-fin-img] in ${IMAGE_LOCATION}" \
+  || echo "template armorgate-fin-img not created (it may already exist)"

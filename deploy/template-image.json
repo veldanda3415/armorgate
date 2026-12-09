@@ -1,0 +1,13 @@
+{
+  "filterConfig": {
+    "raiSettings": {"raiFilters": [
+      {"filterType": "HATE_SPEECH", "confidenceLevel": "MEDIUM_AND_ABOVE"},
+      {"filterType": "HARASSMENT", "confidenceLevel": "MEDIUM_AND_ABOVE"},
+      {"filterType": "SEXUALLY_EXPLICIT", "confidenceLevel": "MEDIUM_AND_ABOVE"},
+      {"filterType": "DANGEROUS", "confidenceLevel": "MEDIUM_AND_ABOVE"}]},
+    "sdpSettings": {"basicConfig": {"filterEnforcement": "ENABLED"}},
+    "piAndJailbreakFilterSettings": {"filterEnforcement": "ENABLED", "confidenceLevel": "MEDIUM_AND_ABOVE"},
+    "maliciousUriFilterSettings": {"filterEnforcement": "ENABLED"}
+  },
+  "templateMetadata": {"logSanitizeOperations": true, "modalities": ["MODALITY_IMAGE", "MODALITY_TEXT"]}
+}

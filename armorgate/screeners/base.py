@@ -8,9 +8,12 @@ from __future__ import annotations
 import asyncio
 import time
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from armorgate.verdict import Stage, Verdict
+
+if TYPE_CHECKING:
+    from armorgate.documents import Document
 
 # Categories that mean "sensitive data was found" (redactable), as opposed to
 # an attack or harmful content. Screeners must use these prefixes.
@@ -41,6 +44,26 @@ class Screener(ABC):
     @abstractmethod
     async def _screen(self, text: str, stage: Stage, context: dict[str, Any]) -> Verdict:
         """Do the actual work. May raise; `screen()` converts errors."""
+
+    async def screen_document(self, doc: "Document", stage: Stage, context: dict[str, Any] | None = None) -> Verdict:
+        """Screen an attachment. Never raises.
+
+        Default: extract text locally (PDF text / image OCR) and screen that.
+        Screeners that accept raw bytes (Model Armor) override this.
+        """
+        start = time.perf_counter()
+        try:
+            text = await asyncio.wait_for(asyncio.to_thread(doc.text), max(self.timeout_s, 30))
+        except Exception as exc:  # noqa: BLE001
+            text, doc.extract_error = None, f"{type(exc).__name__}: {exc}"
+        if text is None:
+            reason = doc.extract_error or f"no local text extraction for {doc.kind}"
+            return Verdict(screener=self.name, stage=stage, error=f"cannot read {doc.kind}: {reason}",
+                           latency_ms=round((time.perf_counter() - start) * 1000, 2))
+        verdict = await self.screen(text, stage, context)
+        verdict.latency_ms = round((time.perf_counter() - start) * 1000, 2)
+        verdict.raw = {"via": f"local {doc.kind} text extraction", "screener_raw": verdict.raw}
+        return verdict
 
     async def aclose(self) -> None:  # pragma: no cover - default no-op
         return None

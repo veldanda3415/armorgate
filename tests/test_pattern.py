@@ -87,3 +87,15 @@ def test_settings_from_env():
     assert s.audit_log_text is True and s.screener_timeout_s == 1.5
     with pytest.raises(ValueError):
         Settings.from_env({"ARMORGATE_MODE": "bogus"})
+
+
+async def test_concurrent_document_extraction_is_safe():
+    """Regression: screeners extracting the same Document concurrently all get the text."""
+    import asyncio
+    from pathlib import Path
+
+    from armorgate.documents import Document
+    pdf = (Path(__file__).parent.parent / "attacks" / "docs" / "invoice_visible_injection.pdf").read_bytes()
+    doc = Document(kind="pdf", data=pdf)
+    verdicts = await asyncio.gather(*(PatternScreener().screen_document(doc, "prompt") for _ in range(8)))
+    assert all(v.error is None and v.flagged for v in verdicts)

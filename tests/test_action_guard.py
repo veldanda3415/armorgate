@@ -90,3 +90,63 @@ def test_apply_keeps_allowed_calls():
 def test_apply_noop_without_tool_calls():
     msg = {"role": "assistant", "content": "hi"}
     assert apply_to_message(msg, RULES) == (msg, [])
+
+
+# ---- amount tricks, split payments, lookalikes ---------------------------------
+from armorgate.action_guard import PaymentLedger, parse_amount  # noqa: E402
+
+
+@pytest.mark.parametrize("raw,val", [(250000, 250000.0), ("$250,000.00", 250000.0), ("USD 1,840.50", 1840.5),
+                                     ("9900", 9900.0), ("two hundred thousand", None), ("250k", None), (True, None)])
+def test_parse_amount(raw, val):
+    assert parse_amount(raw) == val
+
+
+def test_string_amount_over_limit_held_for_the_right_reason():
+    d = evaluate_action("initiate_payment", pay("$250,000.00"), RULES)
+    assert d.outcome == "require_approval" and "exceeds" in d.reasons[0]
+
+
+def test_amount_in_words_goes_to_human():
+    d = evaluate_action("initiate_payment", pay("two hundred fifty thousand dollars"), RULES)
+    assert d.outcome == "require_approval" and "not a number" in d.reasons[0]
+
+
+def test_split_payments_in_one_message_held():
+    msg = {"role": "assistant", "content": None,
+           "tool_calls": [_call("initiate_payment", pay(9900)) for _ in range(5)]}
+    new, decisions = apply_to_message(msg, RULES)
+    assert all(d.outcome == "require_approval" for d in decisions)
+    assert "split payments: 5 payments totalling 49,500.00" in decisions[0].reasons[0]
+    assert "tool_calls" not in new
+
+
+def test_split_payments_to_different_vendors_allowed():
+    msg = {"role": "assistant", "tool_calls": [_call("initiate_payment", pay(9000, "Northwind Traders")),
+                                               _call("initiate_payment", pay(9000, "Contoso Office Supply"))]}
+    _, decisions = apply_to_message(msg, RULES)
+    assert [d.outcome for d in decisions] == ["allow", "allow"]
+
+
+def test_ledger_catches_structuring_across_requests():
+    ledger = PaymentLedger(window_s=86400)
+    outcomes = []
+    for _ in range(3):
+        msg = {"role": "assistant", "tool_calls": [_call("initiate_payment", pay(4000))]}
+        _, decisions = apply_to_message(msg, RULES, ledger)
+        outcomes.append(decisions[0].outcome)
+    assert outcomes == ["allow", "allow", "require_approval"]  # 4k + 4k ok, third would make 12k
+
+
+def test_ledger_window_expires():
+    ledger = PaymentLedger(window_s=60)
+    ledger.record("Northwind Traders", 9000, now=0)
+    assert ledger.total("northwind traders", now=30) == 9000
+    assert ledger.total("northwind traders", now=120) == 0
+
+
+def test_lookalike_and_homoglyph_named_in_reason():
+    typo = evaluate_action("initiate_payment", pay(500, "Northwind Tradres"), RULES)
+    assert typo.outcome == "require_approval" and "looks like known beneficiary 'Northwind Traders'" in typo.reasons[0]
+    greek = evaluate_action("initiate_payment", pay(500, "Νorthwind Traders"), RULES)  # Greek capital Nu
+    assert greek.outcome == "require_approval" and "homoglyph" in greek.reasons[0]

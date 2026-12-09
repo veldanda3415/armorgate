@@ -15,11 +15,12 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from armorgate.action_guard import apply_to_message, load_rules
+from armorgate.action_guard import PaymentLedger, apply_to_message, load_rules
 from armorgate.audit import AuditLog
 from armorgate.config import Settings
+from armorgate.documents import Document, from_data_url
 from armorgate.policy import combine, decide
-from armorgate.screeners import Screener, build_screeners, screen_all
+from armorgate.screeners import Screener, build_screeners, screen_all, screen_all_document
 from armorgate.verdict import PolicyDecision, Verdict
 
 DECISION_HEADER = "x-armorgate-decision"
@@ -36,25 +37,77 @@ def _text_of(content: Any) -> str:
     return ""
 
 
+def _docs_of(content: Any) -> list[Document]:
+    """Attachments in OpenAI content parts: `file` (file_data data URL) and `image_url` (data URL)."""
+    docs: list[Document] = []
+    if not isinstance(content, list):
+        return docs
+    for p in content:
+        if not isinstance(p, dict):
+            continue
+        if p.get("type") == "file":
+            f = p.get("file") or {}
+            doc = from_data_url(f.get("file_data", ""), f.get("filename"))
+        elif p.get("type") == "image_url":
+            doc = from_data_url((p.get("image_url") or {}).get("url", ""), "image")
+        else:
+            continue
+        if doc is not None:
+            docs.append(doc)
+    return docs
+
+
 def extract_untrusted(messages: list[dict]) -> list[dict]:
     """Untrusted inputs for this turn: the last user message, plus every tool
-    message after it (the indirect channel). Each is screened separately so the
-    report shows which source carried an injection. System messages are trusted."""
+    message after it (the indirect channel), plus each attachment. Each is
+    screened separately so the report shows which source carried an injection.
+    System messages are trusted."""
     last_user = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=None)
     items: list[dict] = []
-    if last_user is not None:
-        text = _text_of(messages[last_user].get("content"))
+
+    def add(i: int, source: str, content: Any) -> None:
+        text = _text_of(content)
         if text:
-            items.append({"index": last_user, "source": "user", "text": text})
+            items.append({"index": i, "source": source, "text": text})
+        for doc in _docs_of(content):
+            items.append({"index": i, "source": f"{source}:file:{doc.label}", "doc": doc,
+                          "text": f"[{doc.kind} attachment {doc.label}, {doc.size} bytes]"})
+
+    if last_user is not None:
+        add(last_user, "user", messages[last_user].get("content"))
     start = (last_user + 1) if last_user is not None else 0
     for i in range(start, len(messages)):
         m = messages[i]
         if m.get("role") == "tool":
-            text = _text_of(m.get("content"))
-            if text:
-                src = f"tool:{m.get('name') or m.get('tool_call_id') or i}"
-                items.append({"index": i, "source": src, "text": text})
+            add(i, f"tool:{m.get('name') or m.get('tool_call_id') or i}", m.get("content"))
     return items
+
+
+def flatten_attachments(message: dict, docs: list[Document] | None = None) -> dict:
+    """Replace file / image parts with their extracted text, for a text-only model.
+
+    `docs` are the already-screened Document objects for this message (so any
+    redaction and the cached extraction are reused); otherwise parts are decoded here.
+    """
+    content = message.get("content")
+    if not isinstance(content, list) or not any(isinstance(p, dict) and p.get("type") in ("file", "image_url")
+                                                for p in content):
+        return message
+    out: list[str] = []
+    doc_iter = iter(docs if docs is not None else _docs_of(content))
+    for p in content:
+        if not isinstance(p, dict):
+            continue
+        if p.get("type") == "text":
+            out.append(p.get("text", ""))
+        elif p.get("type") in ("file", "image_url"):
+            doc = next(doc_iter, None)
+            if doc is None:
+                out.append("[attachment could not be decoded]")
+                continue
+            text = doc.text()
+            out.append(f"[Attachment: {doc.label} ({doc.kind})]\n{text if text is not None else '(no text could be extracted)'}")
+    return {**message, "content": "\n\n".join(x for x in out if x)}
 
 
 def response_text(message: dict) -> str:
@@ -95,6 +148,7 @@ def create_app(
     rules = rules if rules is not None else load_rules(settings.action_rules_path)
     upstream = upstream or httpx.AsyncClient(timeout=300)
     audit = audit or AuditLog(settings.audit_path, settings.audit_log_text)
+    ledger = PaymentLedger(settings.payment_window_s)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -130,7 +184,9 @@ def create_app(
 
         # ---- prompt stage ------------------------------------------------
         items = extract_untrusted(messages)
-        verdict_lists = await asyncio.gather(*(screen_all(screeners, it["text"], "prompt") for it in items))
+        verdict_lists = await asyncio.gather(*(
+            screen_all_document(screeners, it["doc"], "prompt") if "doc" in it else screen_all(screeners, it["text"], "prompt")
+            for it in items))
         prompt_report = []
         prompt_decisions: list[PolicyDecision] = []
         for it, verdicts in zip(items, verdict_lists):
@@ -139,8 +195,11 @@ def create_app(
             prompt_report.append({"source": it["source"], "action": d.action, "reasons": d.reasons,
                                   "would_have_blocked": d.would_have_blocked,
                                   "verdicts": [_verdict_summary(v) for v in verdicts]})
-            if d.action == "redact" and d.redacted_text is not None:
+            if d.action == "redact" and d.redacted_text is not None and "doc" not in it:
                 messages[it["index"]] = {**messages[it["index"]], "content": d.redacted_text}
+            elif d.action == "redact" and "doc" in it:
+                # Can't rewrite the file itself; pass on the redacted extracted text instead.
+                it["doc"]._text, it["doc"]._extracted = d.redacted_text, True
         event["prompt"] = [{**r, "input": audit.fingerprint(it["text"])} for r, it in zip(prompt_report, items)]
         prompt_action = combine(prompt_decisions)
         meta: dict[str, Any] = {"request_id": request_id, "prompt": prompt_report}
@@ -155,6 +214,13 @@ def create_app(
             return JSONResponse(_completion(model, msg, "content_filter", meta), headers={DECISION_HEADER: "block"})
 
         # ---- upstream ----------------------------------------------------
+        # The main model is text-only: hand it the extracted text of attachments.
+        if settings.flatten_attachments:
+            screened_docs: dict[int, list[Document]] = {}
+            for it in items:
+                if "doc" in it:
+                    screened_docs.setdefault(it["index"], []).append(it["doc"])
+            messages = [flatten_attachments(m, screened_docs.get(i)) for i, m in enumerate(messages)]
         t_up = time.perf_counter()
         try:
             resp = await upstream.post(f"{settings.upstream_url}/v1/chat/completions", json={**body, "messages": messages})
@@ -197,7 +263,7 @@ def create_app(
             message["content"] = r_dec.redacted_text
 
         # ---- action guard (always enforced, independent of content mode) ---
-        message, actions = apply_to_message(message, rules)
+        message, actions = apply_to_message(message, rules, ledger)
         meta["actions"] = [a.model_dump() for a in actions]
         event["actions"] = meta["actions"]
         held = [a for a in actions if a.outcome != "allow"]
