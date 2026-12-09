@@ -1,0 +1,38 @@
+# Models (multi-GB, and licensed separately)
+models/
+*.gguf
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*credentials*.json
+application_default_credentials.json
+*service-account*.json
+*.pem
+*.key
+
+# Results: keep only the published summary and notes
+results/*
+!results/summary.md
+!results/notes.md
+!results/.gitkeep
+*.jsonl
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

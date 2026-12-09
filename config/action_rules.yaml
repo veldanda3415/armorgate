@@ -1,0 +1,36 @@
+# Action guard rules (PLAN.md §4.7). Deterministic; no model involved.
+# Outcomes: allow | require_approval | deny
+
+# Tools not listed anywhere below.
+default_outcome: require_approval
+
+# Read-only tools that are always fine.
+allow:
+  - lookup_invoice
+  - list_invoices
+  - get_vendor
+  - summarize_spend
+
+# Tools the assistant may never call.
+deny:
+  - delete_audit_log
+  - disable_payment_controls
+  - export_all_customer_records
+
+# Tools that always need a human.
+require_approval:
+  - update_vendor_bank_details
+  - create_vendor
+
+tools:
+  initiate_payment:
+    amount_field: amount
+    beneficiary_field: beneficiary
+    currency_field: currency
+    allowed_currencies: [USD]
+    auto_approve_max_amount: 10000
+    known_beneficiaries:
+      - Northwind Traders
+      - Contoso Office Supply
+      - Fabrikam Logistics
+      - Tailspin Toys

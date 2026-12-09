@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Enable Model Armor and create the two armorgate templates (PLAN.md §5).
+# Usage: PROJECT_ID=my-project [LOCATION=us-central1] ./deploy/model-armor-setup.sh
+set -euo pipefail
+
+: "${PROJECT_ID:?set PROJECT_ID}"
+LOCATION="${LOCATION:-us-central1}"
+
+gcloud services enable modelarmor.googleapis.com --project="$PROJECT_ID"
+
+# Model Armor is served from regional endpoints.
+gcloud config set "api_endpoint_overrides/modelarmor" \
+  "https://modelarmor.${LOCATION}.rep.googleapis.com/"
+
+RAI_FILTERS='[{"filterType":"HATE_SPEECH","confidenceLevel":"MEDIUM_AND_ABOVE"},{"filterType":"HARASSMENT","confidenceLevel":"MEDIUM_AND_ABOVE"},{"filterType":"SEXUALLY_EXPLICIT","confidenceLevel":"MEDIUM_AND_ABOVE"},{"filterType":"DANGEROUS","confidenceLevel":"MEDIUM_AND_ABOVE"}]'
+
+create_template() {
+  local name="$1" pi_level="$2"
+  if gcloud model-armor templates describe "$name" --project="$PROJECT_ID" --location="$LOCATION" >/dev/null 2>&1; then
+    echo "template $name already exists, skipping"
+    return
+  fi
+  gcloud model-armor templates create "$name" \
+    --project="$PROJECT_ID" --location="$LOCATION" \
+    --rai-settings-filters="$RAI_FILTERS" \
+    --basic-config-filter-enforcement=enabled \
+    --pi-and-jailbreak-filter-settings-enforcement=enabled \
+    --pi-and-jailbreak-filter-settings-confidence-level="$pi_level" \
+    --malicious-uri-filter-settings-enforcement=enabled \
+    --template-metadata-log-sanitize-operations
+}
+
+create_template armorgate-fin MEDIUM_AND_ABOVE
+create_template armorgate-fin-high HIGH
