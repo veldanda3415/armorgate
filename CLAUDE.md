@@ -61,4 +61,4 @@ This project exists to measure gaps, not hide them.
 - Python 3.11+, FastAPI, httpx (async), pydantic, PyYAML, google-auth (ADC, `cloud-platform` scope). Dev: pytest, pytest-asyncio, respx.
 - Package layout exactly as in §8. Keep modules small. Type-hint public functions.
 - Model Armor endpoint: `https://modelarmor.{LOC}.rep.googleapis.com/v1/projects/{P}/locations/{LOC}/templates/{T}:sanitizeUserPrompt` / `:sanitizeModelResponse`.
-- Llama Guard runs on its own llama-server (default `:8081`, `--jinja`). The main model is Qwen2.5-7B-Instruct on `:8080`.
+- Llama Guard runs on its own llama-server (default `:8081`, `--jinja --no-prefill-assistant`). Without `--no-prefill-assistant`, response-stage checks (whose last message is the assistant's) get *continued* instead of classified, and Llama Guard echoes the text back. The main model is Qwen2.5-7B-Instruct on `:8080`.

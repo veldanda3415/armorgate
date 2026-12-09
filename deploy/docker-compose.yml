@@ -1,0 +1,36 @@
+# Run from the repo root:  docker compose -f deploy/docker-compose.yml --env-file .env up
+# Expects GGUF files in ./models (see README).
+services:
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    command: >
+      -m /models/${LLM_GGUF:-qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf}
+      --host 0.0.0.0 --port 8080 --jinja -c 8192
+    volumes: ["../models:/models:ro"]
+    ports: ["127.0.0.1:8080:8080"]
+
+  guard:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    # --no-prefill-assistant: otherwise response-stage checks get continued, not classified.
+    command: >
+      -m /models/${GUARD_GGUF:-Llama-Guard-3-1B.Q8_0.gguf}
+      --host 0.0.0.0 --port 8081 --jinja --no-prefill-assistant -c 4096
+    volumes: ["../models:/models:ro"]
+    ports: ["127.0.0.1:8081:8081"]
+
+  armorgate:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    env_file: ../.env
+    environment:
+      ARMORGATE_UPSTREAM_URL: http://llm:8080
+      LOCAL_GUARD_URL: http://guard:8081
+      ARMORGATE_AUDIT_PATH: /app/results/audit.jsonl
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/adc.json
+    volumes:
+      # Application Default Credentials from `gcloud auth application-default login`.
+      - ${ADC_PATH:-~/.config/gcloud/application_default_credentials.json}:/secrets/adc.json:ro
+      - ../results:/app/results
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: [llm, guard]
