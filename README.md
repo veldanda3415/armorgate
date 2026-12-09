@@ -105,7 +105,7 @@ llama-server -m models/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf --port 808
 llama-server -m models/Llama-Guard-3-1B.Q8_0.gguf --port 8081 --jinja --no-prefill-assistant -c 4096
 
 # 4. armorgate
-pip install -e '.[dev]'
+pip install -e '.[dev,ocr]'
 export MODEL_ARMOR_PROJECT=your-project ARMORGATE_SCREENERS=model_armor,llama_guard,pattern
 uvicorn armorgate.proxy:create_app --factory --port 8000
 # point your agent's OpenAI base URL at http://localhost:8000/v1

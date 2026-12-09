@@ -5,7 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
 COPY pyproject.toml README.md ./
 COPY armorgate ./armorgate
-RUN pip install --no-cache-dir .
+RUN pip install --no-cache-dir ".[ocr]"
 
 COPY config ./config
 

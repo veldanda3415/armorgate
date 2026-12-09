@@ -17,10 +17,13 @@ dependencies = [
   "pyyaml>=6.0",
   "google-auth>=2.29",
   "requests>=2.31",
+  "pypdf>=4.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "respx>=0.21"]
+# Local OCR for images and scanned PDFs (without it, local screeners report an error for images).
+ocr = ["rapidocr>=3.0", "onnxruntime>=1.17"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "respx>=0.21", "reportlab>=4.0", "pillow>=10.0"]
 
 [tool.setuptools.packages.find]
 include = ["armorgate*"]
