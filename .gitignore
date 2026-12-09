@@ -16,6 +16,9 @@ application_default_credentials.json
 results/*
 !results/summary.md
 !results/notes.md
+!results/summary_high.md
+!results/e2e_summary.md
+!results/failmode.md
 !results/.gitkeep
 *.jsonl
 
