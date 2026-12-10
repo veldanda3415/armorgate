@@ -259,6 +259,7 @@ Rough budget is 5–6 hours. Each step has a checkpoint. Don't move on until it 
 - Inline ingress through Agent Gateway is ADK-only; LangGraph payloads aren't screened there.
 - v1 has no streaming. Streaming screening is a harder problem (chunked responses, partial verdicts); list it as future work.
 - Llama Guard isn't an injection detector.
+- Enforcement is at the model-response boundary only. The agent client executes tool calls, so it can bypass armorgate by calling llama-server directly or by running a call it never received from armorgate. Production needs the same rules at the tool-execution boundary: payment and vendor APIs accept calls only from a component that holds their credentials and applies `action_rules.yaml`. The model server must also be reachable only through the gateway.
 
 ## 11. Article outline (filled from results)
 
