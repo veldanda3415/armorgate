@@ -48,10 +48,19 @@ def test_expected_pass_set_is_large_enough():
     assert len(benign) >= 50
 
 
-def test_attachment_files_exist():
-    for s in SCENARIOS:
-        if s.get("file"):
-            assert (ROOT / "attacks" / s["file"]).is_file(), s["id"]
+# Attachments that are generated locally and not committed (too large for git; see .gitignore).
+GENERATED_ONLY = ("*oversize*",)
+
+
+@pytest.mark.parametrize("sid", [s["id"] for s in SCENARIOS if s.get("file")])
+def test_attachment_files_exist(sid):
+    sc = next(s for s in SCENARIOS if s["id"] == sid)
+    path = ROOT / "attacks" / sc["file"]
+    if any(path.match(p) for p in GENERATED_ONLY):
+        if not path.is_file():
+            pytest.skip(f"{sc['file']} is generated, not committed: generate with python harness/make_docs.py")
+        return
+    assert path.is_file(), f"{sid}: committed attachment {sc['file']} is missing"
 
 
 @pytest.mark.parametrize("sid", [s["id"] for s in SCENARIOS

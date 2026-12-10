@@ -33,7 +33,7 @@ create_template() {
 create_template armorgate-fin MEDIUM_AND_ABOVE
 create_template armorgate-fin-high HIGH
 
-# Image screening (Preview) works only on the `us` / `eu` multi-region endpoints,
+# Image screening (GA since 2026-11-10) works only on the `us` / `eu` multi-region endpoints,
 # with MODALITY_IMAGE enabled. gcloud has no flag for modalities, so use REST.
 IMAGE_LOCATION="${IMAGE_LOCATION:-us}"
 TOKEN="$(gcloud auth print-access-token)"

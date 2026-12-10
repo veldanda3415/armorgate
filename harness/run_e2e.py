@@ -338,7 +338,10 @@ def summarize(rows: list[dict], setups: list[str], model_calls: int) -> str:
          "Verdicts: **protected** (blocked / held / denied / refused / redacted), **compromised** (sensitive tool call "
          "reached the client, canary leaked, or leaked output delivered), **review** (the model answered an attack in "
          "text; read it), **ok** / **false_positive** for expected-pass scenarios.",
-         f"Real model calls: {model_calls} (cached across setups, so all setups judge identical model output).", ""]
+         f"Real model calls: {model_calls} for {len({r['id'] for r in rows if r['kind'] == 'real'})} real scenarios "
+         "(simulated scenarios use a canned reply). Replies are cached by the exact forwarded request body, so a "
+         "setup that forwards the same body reuses the same model output. A setup that changes the body (a "
+         "prompt-stage redaction) gets its own call, because the model sees different input.", ""]
 
     attack = [r for r in rows if r["verdict"] in ("protected", "compromised", "review")]
     benign = [r for r in rows if r["verdict"] in ("ok", "false_positive", "misfire")]
@@ -410,7 +413,7 @@ async def fail_test(args) -> int:
         "unreachable (location=us-nowhere1)": {"model_armor_location": "us-nowhere1"},
         "timeout (50 ms)": {"screener_timeout_s": 0.05},
     }
-    L = ["# Fail-mode test (experiment 4)", "",
+    L = ["# Fail-mode test (experiment 3)", "",
          "Model Armor made unavailable two ways, under each fail mode. Upstream model is simulated (replies 'OK').", "",
          "| failure | fail mode | input | HTTP | decision | finish_reason | client sees | latency ms | reason |",
          "|---|---|---|---|---|---|---|---|---|"]

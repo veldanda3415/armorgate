@@ -1,4 +1,4 @@
-# Fail-mode test (experiment 4)
+# Fail-mode test (experiment 3)
 
 Model Armor made unavailable two ways, under each fail mode. Upstream model is simulated (replies 'OK').
 
