@@ -19,6 +19,8 @@ results/*
 !results/summary_high.md
 !results/e2e_summary.md
 !results/failmode.md
+!results/prompt_guard_sweep.md
+!results/ma_variance.md
 !results/.gitkeep
 *.jsonl
 

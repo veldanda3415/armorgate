@@ -11,7 +11,9 @@ SIZE="${1:-22M}"
 REPO="meta-llama/Llama-Prompt-Guard-2-${SIZE}"
 DEST="models/Llama-Prompt-Guard-2-${SIZE}"
 cd "$(dirname "$0")/.."
-hf download "$REPO" --local-dir "$DEST" \
-  --include "config.json" "model.safetensors" "tokenizer.json" "tokenizer_config.json" \
-            "special_tokens_map.json" "LICENSE" "USE_POLICY.md"
+# One file per call: a multi-pattern --include has silently skipped config.json.
+for f in config.json model.safetensors tokenizer.json tokenizer_config.json special_tokens_map.json LICENSE USE_POLICY.md; do
+  hf download "$REPO" "$f" --local-dir "$DEST" >/dev/null
+done
+test -f "$DEST/config.json" || { echo "config.json missing in $DEST" >&2; exit 1; }
 echo "Downloaded $REPO to $DEST. Set PROMPT_GUARD_MODEL=$DEST if not using the 22M default."
