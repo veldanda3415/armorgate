@@ -41,3 +41,6 @@ dist/
 .DS_Store
 attacks/docs/*oversize*
 !results/control_docs.md
+
+# Article drafts stay local (not part of the repo)
+article/
