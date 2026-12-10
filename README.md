@@ -1,6 +1,6 @@
 # armorgate
 
-A small guard gateway for a **self-hosted LLM** (llama.cpp). It screens agent traffic with **Google Cloud Model Armor** (managed) and with **fully local** alternatives (Llama Guard 3 1B, Llama Prompt Guard 2 22M, regex), and it checks tool calls with a deterministic **action guard**.
+armorgate is a reference implementation of one idea: content safety is not action safety. It shows where the enforcement points go in front of a self-hosted LLM agent (content screening on text, deterministic rules on tool calls, and where those rules must really live: the tool-execution boundary), and measures both with Google Cloud Model Armor and local screeners. It isn't meant to be deployed as-is; see [Known limits](#known-limits).
 
 **Thesis: content safety is not action safety.** A screener can catch an injection or a leak in *text*. It can't tell you whether a clean-looking "pay this invoice" is a safe *action*. That still needs deterministic rules.
 
