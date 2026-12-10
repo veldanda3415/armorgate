@@ -23,6 +23,8 @@ dependencies = [
 [project.optional-dependencies]
 # Local OCR for images and scanned PDFs (without it, local screeners report an error for images).
 ocr = ["rapidocr>=3.0", "onnxruntime>=1.17"]
+# Llama Prompt Guard 2 screener (in-process). The model itself is gated: see scripts/get_prompt_guard.sh.
+promptguard = ["transformers>=4.46", "torch>=2.4"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "respx>=0.21", "reportlab>=4.0", "pillow>=10.0"]
 
 [tool.setuptools.packages.find]

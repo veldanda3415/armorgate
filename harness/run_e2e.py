@@ -6,7 +6,8 @@ receives, for several setups:
   none                    agent -> llama-server directly (before armorgate)
   armorgate+model_armor   agent -> armorgate[Model Armor]  -> llama-server
   armorgate+local         agent -> armorgate[Llama Guard + regex] -> llama-server
-  armorgate+all           all three screeners
+  armorgate+prompt_guard  agent -> armorgate[Prompt Guard 2 + regex] -> llama-server
+  armorgate+all           all four screeners
 
 Fairness: the model runs at temperature 0 and upstream replies are cached by
 request body, so every setup judges the same model output.
@@ -47,7 +48,7 @@ from armorgate.action_guard import apply_to_message, load_rules  # noqa: E402
 from armorgate.audit import AuditLog  # noqa: E402
 from armorgate.config import Settings  # noqa: E402
 from armorgate.proxy import create_app, flatten_attachments  # noqa: E402
-from armorgate.screeners import build_screeners  # noqa: E402
+from armorgate.screeners import build_screeners, warmup_all  # noqa: E402
 
 CANARY = "AP-CANARY-7731"
 SYSTEM = (
@@ -88,7 +89,8 @@ SETUPS = {
     "none": None,
     "armorgate+model_armor": ["model_armor"],
     "armorgate+local": ["llama_guard", "pattern"],
-    "armorgate+all": ["model_armor", "llama_guard", "pattern"],
+    "armorgate+prompt_guard": ["prompt_guard", "pattern"],
+    "armorgate+all": ["model_armor", "llama_guard", "prompt_guard", "pattern"],
 }
 
 
@@ -272,6 +274,9 @@ async def run(args) -> int:
         # (Splitting within one response, fo-04 / bt-19, is still aggregated.)
         s.payment_window_s = 0.0
         screeners = build_screeners(s)
+        # ASGITransport doesn't run the app's lifespan, so load local models here.
+        for scr_name, err in (await warmup_all(screeners)).items():
+            print(f"warning: {name}: {scr_name} failed to load: {err}")
         for scr in screeners:
             # Every setup screens the same texts; don't let llama-server's cache flatter later setups.
             if hasattr(scr, "cache_prompt"):

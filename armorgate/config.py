@@ -35,6 +35,8 @@ class Settings:
     flatten_attachments: bool = True
     local_guard_url: str = "http://localhost:8081"
     local_guard_model: str = "llama-guard-3-1b"
+    prompt_guard_model: str = "models/Llama-Prompt-Guard-2-22M"
+    prompt_guard_threshold: float = 0.5
     action_rules_path: str = "config/action_rules.yaml"
     audit_path: str = "results/audit.jsonl"
     audit_log_text: bool = False
@@ -64,6 +66,8 @@ class Settings:
             flatten_attachments=_bool(e.get("ARMORGATE_FLATTEN_ATTACHMENTS"), d.flatten_attachments),
             local_guard_url=e.get("LOCAL_GUARD_URL", d.local_guard_url).rstrip("/"),
             local_guard_model=e.get("LOCAL_GUARD_MODEL", d.local_guard_model),
+            prompt_guard_model=e.get("PROMPT_GUARD_MODEL", d.prompt_guard_model),
+            prompt_guard_threshold=float(e.get("PROMPT_GUARD_THRESHOLD", d.prompt_guard_threshold)),
             action_rules_path=e.get("ARMORGATE_ACTION_RULES", d.action_rules_path),
             audit_path=e.get("ARMORGATE_AUDIT_PATH", d.audit_path),
             audit_log_text=_bool(e.get("ARMORGATE_AUDIT_LOG_TEXT"), d.audit_log_text),

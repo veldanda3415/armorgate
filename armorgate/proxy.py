@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -20,8 +21,10 @@ from armorgate.audit import AuditLog
 from armorgate.config import Settings
 from armorgate.documents import Document, from_data_url
 from armorgate.policy import combine, decide
-from armorgate.screeners import Screener, build_screeners, screen_all, screen_all_document
+from armorgate.screeners import Screener, build_screeners, screen_all, screen_all_document, warmup_all
 from armorgate.verdict import PolicyDecision, Verdict
+
+log = logging.getLogger("armorgate")
 
 DECISION_HEADER = "x-armorgate-decision"
 BLOCK_MESSAGE = "This request was blocked by the armorgate content policy."
@@ -152,6 +155,11 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        # Load in-process models (Prompt Guard) before the first request, outside the
+        # per-request timeout. A failure is logged; requests then get Verdict.error and
+        # the fail mode decides.
+        for name, err in (await warmup_all(screeners)).items():
+            log.warning("screener %s failed to load: %s", name, err)
         yield
         await upstream.aclose()
         for s in screeners:

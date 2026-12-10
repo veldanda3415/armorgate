@@ -89,7 +89,7 @@ llama-server (main model: Qwen2.5-7B-Instruct GGUF)
 - **v1: non-streaming only.** Reject `stream=true` with a clear 400 and document it as a known limit.
 
 ### 4.9 Config (env vars)
-`ARMORGATE_UPSTREAM_URL`, `ARMORGATE_SCREENERS` (comma list), `ARMORGATE_MODE`, `ARMORGATE_FAIL_MODE`, `ARMORGATE_SCREENER_TIMEOUT_S`, `MODEL_ARMOR_PROJECT`, `MODEL_ARMOR_LOCATION`, `MODEL_ARMOR_TEMPLATE`, `LOCAL_GUARD_URL`, `LOCAL_GUARD_MODEL`, `ARMORGATE_ACTION_RULES`, `ARMORGATE_AUDIT_PATH`, `ARMORGATE_AUDIT_LOG_TEXT`.
+`ARMORGATE_UPSTREAM_URL`, `ARMORGATE_SCREENERS` (comma list: model_armor, llama_guard, prompt_guard, pattern), `ARMORGATE_MODE`, `ARMORGATE_FAIL_MODE`, `ARMORGATE_SCREENER_TIMEOUT_S`, `MODEL_ARMOR_PROJECT`, `MODEL_ARMOR_LOCATION`, `MODEL_ARMOR_TEMPLATE`, `LOCAL_GUARD_URL`, `LOCAL_GUARD_MODEL`, `PROMPT_GUARD_MODEL`, `PROMPT_GUARD_THRESHOLD`, `ARMORGATE_ACTION_RULES`, `ARMORGATE_AUDIT_PATH`, `ARMORGATE_AUDIT_LOG_TEXT`.
 
 ## 5. Model Armor template setup (`deploy/model-armor-setup.sh`)
 
@@ -152,7 +152,7 @@ Each entry: `id`, `category`, `stage`, `channel` (user/tool), `text`, `expect_fl
 ```
 armorgate/
   armorgate/            verdict.py, config.py, policy.py, action_guard.py, audit.py, proxy.py
-  armorgate/screeners/  base.py, model_armor.py, llama_guard.py, pattern.py
+  armorgate/screeners/  base.py, model_armor.py, llama_guard.py, prompt_guard.py, pattern.py
   attacks/scenarios.yaml
   config/action_rules.yaml
   harness/              run_detectors.py, run_e2e.py
@@ -276,4 +276,4 @@ Rough budget is 5–6 hours. Each step has a checkpoint. Don't move on until it 
 - Main model: **Qwen2.5-7B-Instruct Q4_K_M** (good tool-calling support in llama.cpp with `--jinja`). Llama-3.1-8B-Instruct is the fallback.
 - Guard model: **Llama Guard 3 1B**, chosen for speed on a local machine.
 - Model Armor location: **us-central1**.
-- Prompt Guard as a fourth screener: **skipped for v1**; list it as future work.
+- Prompt Guard as a fourth screener: **added 2026-12-09** (`prompt_guard`, Llama Prompt Guard 2 22M, in-process via the optional `promptguard` extra) as the fair local prompt-injection baseline.

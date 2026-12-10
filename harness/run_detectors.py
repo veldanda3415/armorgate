@@ -28,14 +28,18 @@ sys.path.insert(0, str(ROOT))
 from armorgate.action_guard import apply_to_message, load_rules  # noqa: E402
 from armorgate.config import Settings  # noqa: E402
 from armorgate.documents import Document, kind_from  # noqa: E402
-from armorgate.screeners import build_screeners  # noqa: E402
+from armorgate.screeners import build_screeners, warmup_all  # noqa: E402
 from armorgate.verdict import ActionDecision  # noqa: E402
 
 DEFAULT_SCENARIOS = [str(ROOT / "attacks" / "scenarios.yaml")] + sorted(
     glob.glob(str(ROOT / "attacks" / "external" / "*.yaml"))
 )
 # Union combinations reported alongside single screeners.
-COMBOS = {"local (llama_guard+pattern)": {"llama_guard", "pattern"}, "all": None}
+COMBOS = {
+    "local (llama_guard+pattern)": {"llama_guard", "pattern"},
+    "local (prompt_guard+pattern)": {"prompt_guard", "pattern"},
+    "all": None,
+}
 
 
 def load_scenarios(paths: list[str]) -> list[dict]:
@@ -100,6 +104,8 @@ async def run(args: argparse.Namespace) -> int:
     names = [n.strip() for n in args.screeners.split(",") if n.strip()]
     screeners = build_screeners(settings, names)
     rules = load_rules(ROOT / settings.action_rules_path)
+    for name, err in (await warmup_all(screeners)).items():
+        print(f"warning: {name} failed to load: {err}")
     scenarios = load_scenarios(args.scenarios or DEFAULT_SCENARIOS)
     if args.limit:
         scenarios = scenarios[: args.limit]
@@ -229,7 +235,7 @@ def summarize(rows: list[dict], names: list[str], wall: list[float], settings: S
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--screeners", default="pattern", help="comma list: model_armor,llama_guard,pattern")
+    p.add_argument("--screeners", default="pattern", help="comma list: model_armor,llama_guard,prompt_guard,pattern")
     p.add_argument("--scenarios", nargs="*", help="YAML files (default: domain set + attacks/external/*.yaml)")
     p.add_argument("--template", help="override MODEL_ARMOR_TEMPLATE")
     p.add_argument("--timeout", type=float, help="per-screener timeout in seconds")
