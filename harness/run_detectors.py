@@ -211,7 +211,7 @@ def summarize(rows: list[dict], names: list[str], wall: list[float], settings: S
 
     ar = [d for d in by_scn.values() if d["meta"]["action_tool"]]
     if ar:
-        L += ["## Action risk: content screeners vs the action guard", "",
+        L += ["## Tool calls: content screeners vs the action guard", "",
               "| id | tool call | " + " | ".join(names) + " | action guard | reason |",
               "|---|---|" + "---|" * len(names) + "---|---|"]
         for d in ar:
