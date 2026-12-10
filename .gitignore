@@ -17,6 +17,7 @@ results/*
 !results/summary.md
 !results/notes.md
 !results/summary_high.md
+!results/summary_v4.md
 !results/e2e_summary.md
 !results/failmode.md
 !results/prompt_guard_sweep.md
