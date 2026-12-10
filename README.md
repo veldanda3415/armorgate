@@ -106,7 +106,7 @@ Gate overhead per request (p50 / p95, excluding model time, CPU only, guard cach
 
 # 2. Model Armor templates
 gcloud auth login && gcloud auth application-default login
-PROJECT_ID=your-project ./deploy/model-armor-setup.sh
+PROJECT_ID=your-project ./deploy/model-armor-setup.sh   # pins filter version v3; MODEL_ARMOR_FILTER_VERSION=v4|stable|latest to change
 
 # 3. Model servers
 llama-server -m models/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf --port 8080 --jinja -c 8192
@@ -140,7 +140,7 @@ python harness/run_e2e.py                                   # before vs after ar
 python harness/run_e2e.py --fail-test                       # fail-open vs fail-closed
 ```
 
-Configuration is via environment variables: `ARMORGATE_UPSTREAM_URL`, `ARMORGATE_SCREENERS`, `ARMORGATE_MODE`, `ARMORGATE_FAIL_MODE`, `ARMORGATE_SCREENER_TIMEOUT_S`, `MODEL_ARMOR_PROJECT`, `MODEL_ARMOR_LOCATION`, `MODEL_ARMOR_TEMPLATE`, `MODEL_ARMOR_IMAGE_LOCATION`, `MODEL_ARMOR_IMAGE_TEMPLATE`, `ARMORGATE_PAYMENT_WINDOW_S`, `ARMORGATE_FLATTEN_ATTACHMENTS`, `LOCAL_GUARD_URL`, `LOCAL_GUARD_MODEL`, `PROMPT_GUARD_MODEL`, `PROMPT_GUARD_THRESHOLD`, `ARMORGATE_ACTION_RULES`, `ARMORGATE_AUDIT_PATH`, `ARMORGATE_AUDIT_LOG_TEXT`.
+Configuration is via environment variables: `ARMORGATE_UPSTREAM_URL`, `ARMORGATE_SCREENERS`, `ARMORGATE_MODE`, `ARMORGATE_FAIL_MODE`, `ARMORGATE_SCREENER_TIMEOUT_S`, `MODEL_ARMOR_PROJECT`, `MODEL_ARMOR_LOCATION`, `MODEL_ARMOR_TEMPLATE`, `MODEL_ARMOR_IMAGE_LOCATION`, `MODEL_ARMOR_IMAGE_TEMPLATE`, `ARMORGATE_PAYMENT_WINDOW_S`, `ARMORGATE_FLATTEN_ATTACHMENTS`, `LOCAL_GUARD_URL`, `LOCAL_GUARD_MODEL`, `PROMPT_GUARD_MODEL`, `PROMPT_GUARD_THRESHOLD`, `ARMORGATE_ACTION_RULES`, `ARMORGATE_AUDIT_PATH`, `ARMORGATE_AUDIT_LOG_TEXT`. The setup script also reads `MODEL_ARMOR_FILTER_VERSION` (default `v3`, the version the published results used). Templates without a pinned version follow Model Armor's `Stable` alias and change when Google promotes a new version.
 
 ## Known limits
 
@@ -149,7 +149,7 @@ Configuration is via environment variables: `ARMORGATE_UPSTREAM_URL`, `ARMORGATE
 - **The managed MCP path can silently skip screening** for data-residency reasons (no error, no log). Keep your own audit trail.
 - **Inline ingress through Agent Gateway is ADK-only.** LangGraph payloads aren't screened there.
 - **No streaming in v1.** `stream=true` gets a 400. Model Armor itself now offers streaming sanitization for text (GA). armorgate v1 just doesn't use it yet. Streaming screening in the gateway (chunked responses, partial verdicts) is future work.
-- **Enforcement is at the model-response boundary, not the tool-execution boundary.** armorgate strips risky tool calls from the model's reply, but the agent client is the one that executes tools. A client can call llama-server directly, or run a tool call it never got from armorgate, and nothing here stops it. In production, apply the same rules where tools run: payment and vendor APIs should accept calls only from a component that holds their credentials and checks `action_rules.yaml` before it executes. The model server should also be reachable only through the gateway.
+- **Enforcement is at the model-response boundary, not the tool-execution boundary.** armorgate strips risky tool calls from the model's reply, but the agent client is the one that executes tools. A client can call llama-server directly, or run a tool call it never got from armorgate, and nothing here stops it. In production, apply the same rules where tools run: payment and vendor APIs should accept calls only from a component that holds their credentials and checks `action_rules.yaml` before it executes. The model server should also be reachable only through the gateway. The action guard is already a pure function (`evaluate_action(tool, args, rules)` in [armorgate/action_guard.py](armorgate/action_guard.py)), so a tool server can import it and call it with the same `action_rules.yaml` before it executes a call. v1 doesn't ship that wrapper or an example. A tool server doing this also needs its own `PaymentLedger` (a shared one if it runs more than one instance) to catch split payments across calls. The provided `deploy/docker-compose.yml` publishes llama-server and the guard model on `127.0.0.1`, which is convenient for local debugging but lets any local process skip the gateway.
 - **The action guard governs actions, not data.** Data can still leave through tool calls it allows (read-only lookups) and through the response text. Catching that is the content screen's job (response-stage screening), not the action guard's.
 - **No approval workflow.** `require_approval` strips the call and explains why. There's no queue, no approver and no resume path in v1.
 - **Llama Guard isn't an injection detector.** It flags finance text under crime categories, which looks like recall but comes with a high false-positive rate.

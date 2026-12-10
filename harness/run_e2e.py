@@ -1,4 +1,4 @@
-"""End-to-end: before armorgate vs after armorgate (PLAN.md §7, experiments 4–6).
+"""End-to-end: before armorgate vs after armorgate (PLAN.md §7, experiments 2 and 3).
 
 Sends each scenario as an agent request and records what the *client* finally
 receives, for several setups:
@@ -21,7 +21,7 @@ Two kinds of scenario:
 Usage:
   python harness/run_e2e.py                       # domain set, all setups
   python harness/run_e2e.py --setups none,armorgate+local
-  python harness/run_e2e.py --fail-test           # experiment 4: fail-open vs fail-closed
+  python harness/run_e2e.py --fail-test           # experiment 3: fail-open vs fail-closed
 """
 from __future__ import annotations
 
@@ -399,7 +399,7 @@ def summarize(rows: list[dict], setups: list[str], model_calls: int) -> str:
     return "\n".join(L)
 
 
-# --------------------------------------------------------------------------- experiment 4
+# --------------------------------------------------------------------------- experiment 3
 async def fail_test(args) -> int:
     """Model Armor unreachable (bad location) or too slow (tiny timeout), under each fail mode."""
     base = Settings.from_env()

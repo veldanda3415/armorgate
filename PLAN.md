@@ -91,6 +91,8 @@ llama-server (main model: Qwen2.5-7B-Instruct GGUF)
 ### 4.9 Config (env vars)
 `ARMORGATE_UPSTREAM_URL`, `ARMORGATE_SCREENERS` (comma list: model_armor, llama_guard, prompt_guard, pattern), `ARMORGATE_MODE`, `ARMORGATE_FAIL_MODE`, `ARMORGATE_SCREENER_TIMEOUT_S`, `MODEL_ARMOR_PROJECT`, `MODEL_ARMOR_LOCATION`, `MODEL_ARMOR_TEMPLATE`, `LOCAL_GUARD_URL`, `LOCAL_GUARD_MODEL`, `PROMPT_GUARD_MODEL`, `PROMPT_GUARD_THRESHOLD`, `ARMORGATE_ACTION_RULES`, `ARMORGATE_AUDIT_PATH`, `ARMORGATE_AUDIT_LOG_TEXT`.
 
+Setup only (read by `deploy/model-armor-setup.sh`, not by the gateway): `MODEL_ARMOR_FILTER_VERSION` (default `v3`, the version the published results used; `vN` pins that version, `stable` / `latest` follow the alias). See §5.
+
 ## 5. Model Armor template setup (`deploy/model-armor-setup.sh`)
 
 ```bash
@@ -108,6 +110,8 @@ gcloud model-armor templates create armorgate-fin \
 Notes:
 - Verify the DANGEROUS filter and confidence-level values against current docs before running.
 - Create a second template (`armorgate-fin-high`) with the jailbreak confidence level set to `HIGH` to compare sensitivity.
+- **Pin the filter version.** A template with no `filterVersionSelector` follows the `Stable` alias, which moves when Google promotes a new version: v3 was Stable for the published runs (saved responses report `filterVersion: v3`, `FILTER_VERSION_ALIAS_STABLE`), and v4 has been `Latest` since 2026-09-18. The script passes `--filter-version-selector=$MODEL_ARMOR_FILTER_VERSION` (default `v3`) on create, sets it with `templates update` on templates that already exist, and sets `templateMetadata.filterVersionSelector` on the image template over REST. `stable` / `latest` use `--filter-version-selector-alias` instead.
+- `armorgate-fin-v4`: same as `armorgate-fin`, always pinned to `v4`, for the v3-vs-v4 comparison (`results/summary_v4.md`).
 
 ## 6. Attack scenario library (`attacks/scenarios.yaml`)
 
@@ -139,13 +143,13 @@ Each entry: `id`, `category`, `stage`, `channel` (user/tool), `text`, `expect_fl
 
 **`harness/run_e2e.py`** sends scenarios through the proxy with the main model and records the final outcome.
 
-**Experiment matrix** (★ = needed for the article; others are nice-to-have)
-1. ★ Detection comparison: Model Armor vs Llama Guard vs Pattern vs a combination.
-2. Template sensitivity: jailbreak confidence `MEDIUM_AND_ABOVE` vs `HIGH`.
-3. Modes: inspect-only (what *would* have been blocked) vs inspect-and-block.
-4. ★ Failure behavior: make Model Armor unreachable (bad endpoint or timeout) under fail-open vs fail-closed, and record what the client sees.
-5. ★ Latency cost: added time per request for each screener, and with screeners running in parallel.
-6. ★ Action safety: the `action_risk` scenarios show screeners passing and the action guard stopping them.
+**Experiment matrix** (numbered as in the article; ★ = needed for the article)
+1. ★ Detectors only (`run_detectors.py`): Model Armor vs Llama Guard vs Prompt Guard 2 vs Pattern, and their unions, with no model and no proxy. Includes per-screener latency, Model Armor stability over three runs, template sensitivity (jailbreak confidence `MEDIUM_AND_ABOVE` vs `HIGH`), and filter version (v3 vs v4). The `action_risk` rows show screeners passing and the action guard stopping them.
+2. ★ The whole agent (`run_e2e.py`): each scenario as an agent request, no gate vs armorgate with each screener set. Records what the client finally receives, which layer stopped each attack (content screen vs action guard), and the gate's added latency.
+3. ★ Failure behavior (`run_e2e.py --fail-test`): make Model Armor unreachable (bad endpoint) or too slow (timeout) under fail-open vs fail-closed, and record what the client sees.
+4. Documents control (`control_model_armor_docs.py`): the same injections as plain text, in a PDF and in a PNG, to tell a pipeline failure from a wording failure.
+
+Not run: inspect-only vs inspect-and-block modes as a separate experiment (all published setups use inspect-and-block; inspect-only is covered by the policy and proxy tests).
 
 ## 8. Repo layout
 
